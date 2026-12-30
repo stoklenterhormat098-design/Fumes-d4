@@ -1,1 +1,21 @@
-
+name: build-fumes
+on: [push, workflow_dispatch]
+jobs:
+  so:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build ARM64
+        run: |
+          BIN="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$BIN/aarch64-linux-android29-clang++" -std=c++17 -O2 -shared -fPIC -fvisibility=hidden \
+            -fno-rtti -fno-exceptions -fno-threadsafe-statics -nostdlib++ \
+            -Wl,--no-undefined -Wl,-z,max-page-size=16384 -Wl,-s -o Fumes.so fumes.cpp
+          "$BIN/llvm-nm" -D --defined-only Fumes.so | tee exports.txt
+          grep -q d4_plugin_v2 exports.txt
+          grep -q d4_touch_v1 exports.txt
+          sha256sum Fumes.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fumes
+          path: Fumes.so
