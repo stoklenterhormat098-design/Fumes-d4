@@ -7,7 +7,7 @@
 #include <initializer_list>
 using namespace d4;
 
-#define NATIVES(X) X(PLAYER_ID) X(PLAYER_PED_ID) X(GET_VEHICLE_PED_IS_IN) X(GET_PED_IN_VEHICLE_SEAT) \
+#define NATIVES(X) X(PLAYER_ID) X(PLAYER_PED_ID) X(IS_PED_IN_ANY_VEHICLE) X(GET_VEHICLE_PED_IS_IN) X(GET_PED_IN_VEHICLE_SEAT) \
  X(DOES_ENTITY_EXIST) X(GET_ENTITY_MODEL) X(GET_ENTITY_SPEED) X(GET_ENTITY_COORDS) X(IS_ENTITY_AT_COORD) \
  X(GET_VEHICLE_CLASS) X(GET_VEHICLE_NUMBER_PLATE_TEXT) X(SET_VEHICLE_ENGINE_ON) X(GET_IS_VEHICLE_ENGINE_RUNNING) \
  X(GET_HASH_KEY) X(STAT_GET_INT) X(STAT_SET_INT) X(ADD_BLIP_FOR_COORD) X(DOES_BLIP_EXIST) X(SET_BLIP_SPRITE) \
@@ -153,7 +153,7 @@ static bool findPump(V3 me,V3& out){
   static uint32_t next=0;static bool found=false;static V3 last;
   if(int32_t(now-next)>=0){next=now+300;found=false;float best=2.4f;
     for(const char* n:PUMPS){
-      int o=int(call<GET_CLOSEST_OBJECT_OF_TYPE>(F(me.x),F(me.y),F(me.z),F(2.4f),H(n),0,0,0));V3 p;
+      int o=int(call<GET_CLOSEST_OBJECT_OF_TYPE>(F(me.x),F(me.y),F(me.z),F(4.f),H(n),0,0,0));V3 p;
       if(o&&coords(o,p)&&dist(me,{p.x,p.y,me.z})<best){best=dist(me,{p.x,p.y,me.z});last=p;found=true;}
     }}
   out=last;return found&&dist(me,{last.x,last.y,me.z})<2.4f;
@@ -204,8 +204,8 @@ static void change(){
   dirty=true;
 }
 static void drawMenu(){
-  rect(.5f,.42f,.34f,.52f,0,0,0,200);text("FUMES",.35f,.17f,.5f);
-  char v[9][64];
+  rect(.5f,.45f,.34f,.62f,0,0,0,200);text("FUMES",.35f,.17f,.5f);
+  char v[10][64];
   snprintf(v[0],64,"%s: %s",L("Bahasa","Language"),cfgLang?"English":"Indonesia");
   snprintf(v[1],64,"%s: %s",L("Jenis bensin","Fuel grade"),GNAME[cfgGrade]);
   snprintf(v[2],64,"%s: x%.0f",L("Boros","Consumption"),MULT[cfgMult]);
@@ -215,7 +215,9 @@ static void drawMenu(){
   snprintf(v[6],64,"%s X: %d",L("Meteran","Gauge"),cfgX);
   snprintf(v[7],64,"%s Y: %d",L("Meteran","Gauge"),cfgY);
   snprintf(v[8],64,"%s: %d",L("Tinggi meteran","Gauge height"),cfgH);
-  for(int i=0;i<9;++i){if(i==row)rect(.5f,.257f+i*.044f,.32f,.04f,235,170,40,120);text(v[i],.35f,.24f+i*.044f,.34f);}
+  snprintf(v[9],64,"%s",L("Tutup menu","Close menu"));
+  text(L("MENU = pindah, ISI = ubah","MENU = next, ISI = change"),.35f,.70f,.30f);
+  for(int i=0;i<10;++i){if(i==row)rect(.5f,.257f+i*.044f,.32f,.04f,235,170,40,120);text(v[i],.35f,.24f+i*.044f,.34f);}
 }
 
 // ---------- logika utama ----------
@@ -250,17 +252,16 @@ static void tick(uint32_t ms){
   TouchEvent e{};tapped=false;
   for(int i=0;i<64&&pollTouch(e);++i){
     if(e.action==TouchCancelAll){held=false;continue;}
-    if(e.id==1){
+    if(e.id==1&&!menuOpen){
       if(e.action==TouchDown){held=true;tapped=true;}
       if(e.action==TouchUp||e.action==TouchCancel)held=false;
     } else if(e.action==TouchUp){
-      if(e.id==2){menuOpen=!menuOpen;if(!menuOpen)save();}
-      else if(menuOpen&&e.id==3)row=(row+1)%9;
-      else if(menuOpen&&e.id==4)change();
+      if(e.id==2){if(!menuOpen){menuOpen=true;row=0;held=false;}else row=(row+1)%10;}
+      else if(menuOpen&&e.id==1){if(row==9){menuOpen=false;row=0;save();}else change();}
     }
   }
   int me=ped();if(!me){held=false;return;}
-  int car=int(call<GET_VEHICLE_PED_IS_IN>(me,0));
+  int car=(call<IS_PED_IN_ANY_VEHICLE>(me,0)&1)?int(call<GET_VEHICLE_PED_IS_IN>(me,0)):0;
   bool driver=car&&int(call<GET_PED_IN_VEHICLE_SEAT>(car,-1,0))==me;
   if(car)lastCar=car;
 
@@ -296,6 +297,7 @@ static void tick(uint32_t ms){
   }
 
   bool filling=false;char prompt[96]="";
+  if(!car&&!vecOk)snprintf(prompt,96,"%s",L("Posisi tidak terbaca","Position unavailable"));
   if(!car&&vecOk){
     V3 p,pump,cap;coords(me,p);bool atPump=findPump(p,pump);
     Tank* ct=tankOf(lastCar);
@@ -351,8 +353,7 @@ static void tick(uint32_t ms){
 }
 
 static bool layout(){
-  return touchButton(1,"ISI",.88f,.45f,.14f,.11f)&&touchButton(2,"MENU",.60f,.07f,.11f,.07f)
-    &&touchButton(3,"PILIH",.72f,.07f,.11f,.07f)&&touchButton(4,"UBAH",.84f,.07f,.11f,.07f);
+  return touchButton(1,"ISI",.93f,.45f,.09f,.09f)&&touchButton(2,"MENU",.60f,.05f,.07f,.055f);
 }
 D4_TOUCH(layout)
 #define ID(n) n,
