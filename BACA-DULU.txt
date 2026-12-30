@@ -1,0 +1,28 @@
+FUMES inti untuk D4 Horizon (SOURCE, belum jadi .so)
+
+BUILD di PC (NDK r27d + Python 3.10+): salin fumes.cpp ke folder Port Kit, lalu
+  python port.py fumes.cpp --require-both -o Fumes.so
+
+BUILD di HP (Termux, belum dicoba): pkg install clang ; di folder ini:
+  clang++ -std=c++17 -O2 -shared -fPIC -fvisibility=hidden -fno-rtti -fno-exceptions \
+    -fno-threadsafe-statics -nostdlib++ -Wl,--no-undefined -Wl,-z,max-page-size=16384 \
+    -o Fumes.so fumes.cpp
+
+PASANG: Mods Manager > Plugins > Import Fumes.so, aktifkan, restart game. Single player saja.
+
+PAKAI: berhenti di SPBU sambil tetap duduk di kursi sopir, tahan tombol ISI.
+
+TES:
+ 1. Nyetir: bar bensin di kiri bawah turun.
+ 2. SPBU: tahan ISI, bensin naik, uang berkurang.
+ 3. Bensin 0: mesin mati.
+ 4. Restart game: isi tangki mobil yang sama tetap.
+ 5. Negatif: tahan ISI di luar SPBU saat bensin di atas 6 L, tidak terjadi apa-apa.
+
+BATASAN:
+ - Tidak ada menu, selang, jeriken, siphon, bahaya api, atau kebocoran.
+ - Habis di jalan: berhenti, tahan ISI. Darurat maksimal 6 L, harga 2x.
+ - Kapal dan pesawat tidak memakai bensin.
+ - SPBU memakai koordinat bawaan (radius 25 m); sebagian bisa meleset.
+ - Bayar hanya untuk Michael, Franklin, Trevor; model lain tidak bisa mengisi.
+ - Posisi gauge dan tombol tetap (ubah konstanta di fumes.cpp).
