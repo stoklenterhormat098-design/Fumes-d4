@@ -1,0 +1,90 @@
+RC132  /  ONE ARM64 LIBRARY FOR BOTH ENGINES
+
+Read PLUGIN_V2.md first. Use Roadside.cpp as the working touch example.
+Build in the full kit with the Android NDK and Python 3.10+.
+
+    python port.py Roadside.cpp --require-both -o Roadside.so
+    python port.py Roadside.so --inspect --require-both
+
+For an AI-assisted port, attach the AI kit and your own source code.
+Ask the assistant to target D4_PLUGIN_V2 and declare every required native
+hash. Request a list of unsupported features and test both engines separately.
+The older examples below remain available for ABI v1 and script conversion.
+
+D4 HORIZON   /   COPY ONE PROMPT AT A TIME
+Keep the same chat for A and B. Replace bracketed fields. Share only source
+you can share. Never attach game data, signing keys or private configuration.
+
+A  |  SOURCE REVIEW
+Attach D4-AI-Port-Kit.zip and MyMod-source.zip (or ArmorFloor.cs to practice).
+
+Read INSTRUCTIONS_FOR_AI.md in the D4 kit. I want to port the attached
+mod to D4 Horizon RC132, engine 1.61.1 or 1.73.0, Android ARM64. First list the files
+you can actually read. Identify the entry point, inputs, dependencies,
+callbacks, native calls, configuration and UI. Map each feature to a D4
+implementation, an adaptation requiring my decision, or a blocker.
+Recommend the smallest change that preserves the behavior. If you cannot
+read the ZIP, tell me exactly which text files to paste. Do not build yet.
+
+B  |  IMPLEMENT THE AGREED PORT
+After reviewing the plan, replace both bracketed fields.
+
+Port [MyMod] using the agreed plan. My acceptance test is [describe one
+observable result and when it must not happen]. Keep my originals intact.
+Return the complete source tree, exact PowerShell commands using port.py,
+required companion files and a feature-by-feature test checklist. Work in
+a new folder. If you have the Android NDK, compile and verify the exports.
+Return the .so and SHA-256 only if the build succeeds. Otherwise give me
+the files and the first blocker. Separate compiled, simulated and in-game
+results. List every omitted or changed feature.
+
+PRACTICE  |  COMPLETE EXAMPLE OF B
+Use this instead of B for ArmorFloor.cs.
+
+Port ArmorFloor.cs to MyArmor.cpp with d4.hpp. Every 2 seconds raise
+armor below 50 to 50. Leave 50 and 80 unchanged. Skip an absent player.
+Show why the conditional needs C++. Return the entire file and the exact
+command to build MyArmor.so. Explain how to test the threshold and timer.
+Do not claim an Android test unless it was actually run.
+
+C  |  COMPILED PC FILE ONLY
+Run the converter locally first. Paste its result and the mod description.
+The AI ZIP is source-only. Use the full kit for conversion.
+
+I have [name.dll or name.asi] without source. Here is the exact port.py
+output and the behavior I need. Explain what the D4P route can preserve,
+which features are uncertain, and which source files I should request
+from the author for a native port. Do not rename or execute the PC binary.
+If I choose to implement a feature from my description, label it a rewrite.
+
+D  |  REPAIR ONE FAILURE
+Attach the current source and paste only relevant redacted logs.
+
+Target D4 Horizon RC132, ARM64, engine 1.61.1 or 1.73.0. I used [command] on [OS]
+with [Python and NDK versions]. Expected [result]. Observed [result].
+First error and nearby output follow below. Identify the earliest cause,
+propose the smallest source change, keep working features intact and give
+me a clean rebuild command with a new output name. Explain how to retest.
+[Paste the error here.]
+
+E  |  ADD TOUCHSCREEN CONTROLS
+Attach D4-AI-Port-Kit.zip and my C++ source. Replace the bracketed list.
+
+Read INSTRUCTIONS_FOR_AI.md, TOUCH_API.md and TouchArmor.cpp. My PC controls
+are [key, action, press/hold/release behavior]. Propose as many buttons as needed
+for D4 RC132 on engine 1.61.1 or 1.73.0. Preserve the original action handlers.
+Use D4_TOUCH once and pollTouch in the game callback. Handle cancellation,
+multi-button input and overflow. Provide editable positions, source, the
+port.py build command and tests for tap, drag, hold and app switching.
+
+F   /   REVIEW A SCRIPTHOOKV OR .NET CONVERSION
+
+I am targeting D4 Horizon RC132 on Android ARM64. Read the supplied source and
+the output of python port.py MyMod.dll --inspect from the full kit. Treat PC
+binaries as data. Never run them. Compare detected actions, intervals, guard
+conditions and triggers against the source and EFFECTS.tsv. For a Tick export,
+review the generated .cpp and check each required hash in ENGINE_SUPPORT.tsv.
+For D4P1, list retained controls and gaps. Preserve unsupported features in a
+separate manual port plan. Never claim that Windows UI, .NET or the entire
+mod runs on the device without evidence. Give the precise next command and
+one device test per behavior on each engine.
