@@ -16,7 +16,7 @@ using namespace d4;
  X(END_TEXT_COMMAND_DISPLAY_TEXT) X(GET_CLOSEST_OBJECT_OF_TYPE) X(GET_ENTITY_BONE_INDEX_BY_NAME) \
  X(GET_WORLD_POSITION_OF_ENTITY_BONE) X(GET_PED_BONE_INDEX) X(REQUEST_MODEL) X(HAS_MODEL_LOADED) \
  X(CREATE_OBJECT) X(ATTACH_ENTITY_TO_ENTITY) X(DELETE_ENTITY) X(SET_ENTITY_AS_MISSION_ENTITY) \
- X(PLAY_SOUND_FRONTEND) X(IS_PED_SHOOTING) X(ADD_EXPLOSION) X(ADD_PETROL_DECAL) X(GET_SELECTED_PED_WEAPON) \
+ X(GET_VEHICLE_PETROL_TANK_HEALTH) X(PLAY_SOUND_FRONTEND) X(IS_PED_SHOOTING) X(ADD_EXPLOSION) X(ADD_PETROL_DECAL) X(GET_SELECTED_PED_WEAPON) \
  X(GET_MISSION_FLAG) X(REQUEST_NAMED_PTFX_ASSET) X(HAS_NAMED_PTFX_ASSET_LOADED) X(USE_PARTICLE_FX_ASSET) \
  X(START_PARTICLE_FX_NON_LOOPED_ON_ENTITY)
 
@@ -47,6 +47,7 @@ static const char* L(const char* id,const char* en){return cfgLang?en:id;}
 static void path(char* out,const char* n){snprintf(out,600,"%s/%s",api->directory?api->directory:".",n);}
 
 // ---------- tangki ----------
+static float can=20;static int cfgLeak=1,canMode=0; // canMode: 0 tuang, 1 sedot
 struct Tank{uint32_t key;float litres;uint32_t used;};
 static Tank tanks[256];static int ntank=0;static bool dirty=false;static uint32_t clockUse=0;
 static void save(){
@@ -54,6 +55,7 @@ static void save(){
   FILE* f=fopen(t,"w");if(!f)return;
   fprintf(f,"%d %d %d %d %d %d %d %d %d\n",cfgLang,cfgMult,cfgPrice,cfgGrade,cfgHose,cfgHazard,cfgX,cfgY,cfgH);
   for(int i=0;i<ntank;++i)fprintf(f,"%u %.3f\n",tanks[i].key,tanks[i].litres);
+  fprintf(f,"can %.3f %d\n",can,cfgLeak);
   if(fclose(f)==0&&rename(t,p)==0)dirty=false;
 }
 static int clampi(int v,int a,int b){return v<a?a:v>b?b:v;}
@@ -62,6 +64,7 @@ static void load(){
   if(fscanf(f,"%d %d %d %d %d %d %d %d %d",&cfgLang,&cfgMult,&cfgPrice,&cfgGrade,&cfgHose,&cfgHazard,&cfgX,&cfgY,&cfgH)==9){
     unsigned k;float l;
     while(ntank<256&&fscanf(f,"%u %f",&k,&l)==2)if(isfinite(l)&&l>=0&&l<=1000)tanks[ntank++]={k,l,0};
+    float c;int lk;if(fscanf(f," can %f %d",&c,&lk)==2&&isfinite(c)&&c>=0&&c<=20){can=c;cfgLeak=lk&1;}
   }
   cfgLang&=1;cfgMult=clampi(cfgMult,0,5);cfgPrice=clampi(cfgPrice,0,3);cfgGrade=clampi(cfgGrade,0,2);
   cfgX=clampi(cfgX,5,980);cfgY=clampi(cfgY,100,900);cfgH=clampi(cfgH,80,400);fclose(f);
@@ -193,6 +196,39 @@ static void hose(int me){
   }
 }
 
+static bool vecOk=false;
+// ---------- tumpahan, mobil ditinggal, tangki bocor ----------
+static void puddle(V3 p){
+  static uint32_t next=0;if(int32_t(now-next)<0)return;next=now+250;
+  call<ADD_PETROL_DECAL>(F(p.x),F(p.y),F(p.z),F(.3f),F(.5f),F(.6f));
+}
+struct Used{int car;uint32_t key;};static Used used[8];static int nextUsed=0;
+static void remember(int car,uint32_t key){
+  for(Used&u:used)if(u.car==car){u.key=key;return;}
+  for(Used&u:used)if(!u.car){u={car,key};return;}
+  used[nextUsed++%8]={car,key};
+}
+// mobil yang pernah dikemudikan: tetap minum kalau menyala, dan bocor kalau tangkinya tertembak
+static void others(int driven,float dt){
+  for(Used&u:used){
+    if(!u.car)continue;
+    Tank* t=tankOf(u.car);
+    if(!t||t->key!=u.key){u.car=0;continue;}
+    bool running=call<GET_IS_VEHICLE_ENGINE_RUNNING>(u.car)&1;
+    if(u.car!=driven&&running&&t->litres>0){
+      t->litres-=1.4f*dt/3600.f*MULT[cfgMult]*(isDiesel(u.car)?.82f:GECO[cfgGrade]);dirty=true;
+    }
+    if(cfgLeak&&t->litres>0){
+      float hp=real(uint32_t(call<GET_VEHICLE_PETROL_TANK_HEALTH>(u.car)));
+      if(hp>-4000&&hp<700){
+        t->litres-=.4f*dt;dirty=true;V3 q;
+        if(vecOk&&coords(u.car,q)){q.z-=.5f;puddle(q);}
+      }
+    }
+    if(t->litres<=0){t->litres=0;if(running)call<SET_VEHICLE_ENGINE_ON>(u.car,0,1,1);}
+  }
+}
+
 // ---------- menu ----------
 static bool menuOpen=false;static int row=0;
 static void change(){
@@ -200,12 +236,13 @@ static void change(){
     case 0:cfgLang^=1;break; case 1:cfgGrade=(cfgGrade+1)%3;break; case 2:cfgMult=(cfgMult+1)%6;break;
     case 3:cfgPrice=(cfgPrice+1)%4;break; case 4:cfgHose^=1;break; case 5:cfgHazard^=1;break;
     case 6:cfgX=cfgX>=970?10:cfgX+10;break; case 7:cfgY=cfgY>=900?100:cfgY+20;break; case 8:cfgH=cfgH>=320?100:cfgH+20;break;
+    case 9:canMode^=1;break; case 10:cfgLeak^=1;break;
   }
   dirty=true;
 }
 static void drawMenu(){
-  rect(.5f,.45f,.34f,.62f,0,0,0,200);text("FUMES",.35f,.17f,.5f);
-  char v[10][64];
+  rect(.5f,.46f,.34f,.66f,0,0,0,200);text("FUMES",.35f,.14f,.5f);
+  char v[12][64];
   snprintf(v[0],64,"%s: %s",L("Bahasa","Language"),cfgLang?"English":"Indonesia");
   snprintf(v[1],64,"%s: %s",L("Jenis bensin","Fuel grade"),GNAME[cfgGrade]);
   snprintf(v[2],64,"%s: x%.0f",L("Boros","Consumption"),MULT[cfgMult]);
@@ -215,13 +252,15 @@ static void drawMenu(){
   snprintf(v[6],64,"%s X: %d",L("Meteran","Gauge"),cfgX);
   snprintf(v[7],64,"%s Y: %d",L("Meteran","Gauge"),cfgY);
   snprintf(v[8],64,"%s: %d",L("Tinggi meteran","Gauge height"),cfgH);
-  snprintf(v[9],64,"%s",L("Tutup menu","Close menu"));
-  text(L("MENU = pindah, ISI = ubah","MENU = next, ISI = change"),.35f,.70f,.30f);
-  for(int i=0;i<10;++i){if(i==row)rect(.5f,.257f+i*.044f,.32f,.04f,235,170,40,120);text(v[i],.35f,.24f+i*.044f,.34f);}
+  snprintf(v[9],64,"%s: %s (%.1f L)",L("Jeriken","Jerry can"),canMode?L("SEDOT","SIPHON"):L("TUANG","POUR"),can);
+  snprintf(v[10],64,"%s: %s",L("Tangki bocor","Tank leaks"),cfgLeak?"ON":"OFF");
+  snprintf(v[11],64,"%s",L("Tutup menu","Close menu"));
+  text(L("MENU = pindah, ISI = ubah","MENU = next, ISI = change"),.35f,.72f,.30f);
+  for(int i=0;i<12;++i){if(i==row)rect(.5f,.237f+i*.04f,.32f,.036f,235,170,40,120);text(v[i],.35f,.22f+i*.04f,.34f);}
 }
 
 // ---------- logika utama ----------
-static bool vecOk=false;static int lastCar=0,blips[NSTATION];
+static int lastCar=0,blips[NSTATION];
 static void blipsUpdate(int me,bool low){
   static uint32_t next=0;static int routed=-1;if(int32_t(now-next)<0)return;next=now+5000;
   int best=-1;float bd=1e9f;V3 p;bool have=vecOk&&coords(me,p);
@@ -256,8 +295,8 @@ static void tick(uint32_t ms){
       if(e.action==TouchDown){held=true;tapped=true;}
       if(e.action==TouchUp||e.action==TouchCancel)held=false;
     } else if(e.action==TouchUp){
-      if(e.id==2){if(!menuOpen){menuOpen=true;row=0;held=false;}else row=(row+1)%10;}
-      else if(menuOpen&&e.id==1){if(row==9){menuOpen=false;row=0;save();}else change();}
+      if(e.id==2){if(!menuOpen){menuOpen=true;row=0;held=false;}else row=(row+1)%12;}
+      else if(menuOpen&&e.id==1){if(row==11){menuOpen=false;row=0;save();}else change();}
     }
   }
   int me=ped();if(!me){held=false;return;}
@@ -269,6 +308,8 @@ static void tick(uint32_t ms){
   if(!vecOk){V3 p;if(coords(me,p)&&(p.x!=0||p.y!=0)&&near(me,p.x,p.y,p.z,2))vecOk=true;}
 
   Tank* t=tankOf(car?car:lastCar);
+  if(driver&&t)remember(car,t->key);
+  others(driver?car:0,dt);
   bool low=false;
   if(driver&&t){
     int c=int(call<GET_VEHICLE_CLASS>(car));float cap=SIZE[c];
@@ -322,14 +363,29 @@ static void tick(uint32_t ms){
       if(cfgHazard&&carrying&&(call<IS_PED_SHOOTING>(me)&1)){
         call<ADD_EXPLOSION>(F(pumpPos.x),F(pumpPos.y),F(pumpPos.z),9,F(1),1,0,F(1),0);dropNozzle();
       }
-    } else if(atPump){
-      snprintf(prompt,96,"%s $%.2f/L - %s",GNAME[cfgGrade],PRICE[cfgPrice]*stationPrice(pump)*GPRICE[cfgGrade],L("ketuk ISI ambil nozzle","tap ISI to take nozzle"));
-      if(tapped){takeNozzle(pump);held=false;}
-    } else if(atCap&&uint32_t(call<GET_SELECTED_PED_WEAPON>(me))==H("WEAPON_PETROLCAN")){
-      static float can=20;static uint32_t lastCan=0;
-      if(can<=0&&ms-lastCan>60000)can=20;
-      snprintf(prompt,96,"%s %.1f L",L("Tahan ISI - jeriken","Hold ISI - jerry can"),can);
-      if(held&&can>0){float l=.8f*dt;if(l>can)l=can;filling=pour(*ct,lastCar,l,0);if(filling){can-=l;lastCan=ms;}}
+    } else {
+      bool hasCan=uint32_t(call<GET_SELECTED_PED_WEAPON>(me))==H("WEAPON_PETROLCAN");
+      bool canAtCar=hasCan&&atCap&&(!atPump||dist(p,cap)<dist(p,{pump.x,pump.y,p.z}));
+      if(canAtCar&&canMode){ // sedot: tangki -> jeriken, luber ke tanah
+        snprintf(prompt,96,"%s %.1f L%s",L("Tahan ISI - sedot, jeriken","Hold ISI - siphon, can"),can,can>=20?L(" (luber!)"," (spilling!)"):"");
+        if(held&&ct->litres>0){
+          float l=.5f*dt;if(l>ct->litres)l=ct->litres;ct->litres-=l;can+=l;dirty=true;
+          if(can>20){can=20;V3 g=p;g.z-=.9f;puddle(g);}
+        }
+      } else if(canAtCar){
+        snprintf(prompt,96,"%s %.1f L",L("Tahan ISI - tuang jeriken","Hold ISI - pour can"),can);
+        if(held&&can>0){float l=.8f*dt;if(l>can)l=can;float before=ct->litres;
+          filling=pour(*ct,lastCar,l,0);if(filling)can-=ct->litres-before;}
+      } else if(hasCan&&atPump){
+        float unit=PRICE[cfgPrice]*stationPrice(pump)*GPRICE[cfgGrade];
+        snprintf(prompt,96,"%s %.1f/20 L",L("Tahan ISI - isi jeriken","Hold ISI - fill can"),can);
+        if(held&&can<20){float l=2.2f*dt;if(l>20-can)l=20-can;int money;
+          if(readCash(cashStat(),money)&&money<owed+l*unit){say(L("Uang tidak cukup","Not enough money"));held=false;}
+          else{can+=l;owed+=l*unit;dirty=true;}}
+      } else if(atPump){
+        snprintf(prompt,96,"%s $%.2f/L - %s",GNAME[cfgGrade],PRICE[cfgPrice]*stationPrice(pump)*GPRICE[cfgGrade],L("ketuk ISI ambil nozzle","tap ISI to take nozzle"));
+        if(tapped){takeNozzle(pump);held=false;}
+      }
     }
   } else if(car&&carrying)dropNozzle();
 
