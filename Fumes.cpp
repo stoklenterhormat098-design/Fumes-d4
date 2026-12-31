@@ -204,8 +204,8 @@ static void change(){
   dirty=true;
 }
 static void drawMenu(){
-  rect(.5f,.45f,.34f,.62f,0,0,0,200);text("FUMES",.35f,.17f,.5f);
-  char v[10][64];
+  rect(.5f,.42f,.34f,.52f,0,0,0,200);text("FUMES",.35f,.17f,.5f);
+  char v[9][64];
   snprintf(v[0],64,"%s: %s",L("Bahasa","Language"),cfgLang?"English":"Indonesia");
   snprintf(v[1],64,"%s: %s",L("Jenis bensin","Fuel grade"),GNAME[cfgGrade]);
   snprintf(v[2],64,"%s: x%.0f",L("Boros","Consumption"),MULT[cfgMult]);
@@ -215,9 +215,7 @@ static void drawMenu(){
   snprintf(v[6],64,"%s X: %d",L("Meteran","Gauge"),cfgX);
   snprintf(v[7],64,"%s Y: %d",L("Meteran","Gauge"),cfgY);
   snprintf(v[8],64,"%s: %d",L("Tinggi meteran","Gauge height"),cfgH);
-  snprintf(v[9],64,"%s",L("Tutup menu","Close menu"));
-  text(L("MENU = pindah, ISI = ubah","MENU = next, ISI = change"),.35f,.70f,.30f);
-  for(int i=0;i<10;++i){if(i==row)rect(.5f,.257f+i*.044f,.32f,.04f,235,170,40,120);text(v[i],.35f,.24f+i*.044f,.34f);}
+  for(int i=0;i<9;++i){if(i==row)rect(.5f,.257f+i*.044f,.32f,.04f,235,170,40,120);text(v[i],.35f,.24f+i*.044f,.34f);}
 }
 
 // ---------- logika utama ----------
@@ -252,12 +250,13 @@ static void tick(uint32_t ms){
   TouchEvent e{};tapped=false;
   for(int i=0;i<64&&pollTouch(e);++i){
     if(e.action==TouchCancelAll){held=false;continue;}
-    if(e.id==1&&!menuOpen){
+    if(e.id==1){
       if(e.action==TouchDown){held=true;tapped=true;}
       if(e.action==TouchUp||e.action==TouchCancel)held=false;
     } else if(e.action==TouchUp){
-      if(e.id==2){if(!menuOpen){menuOpen=true;row=0;held=false;}else row=(row+1)%10;}
-      else if(menuOpen&&e.id==1){if(row==9){menuOpen=false;row=0;save();}else change();}
+      if(e.id==2){menuOpen=!menuOpen;if(!menuOpen)save();}
+      else if(menuOpen&&e.id==3)row=(row+1)%9;
+      else if(menuOpen&&e.id==4)change();
     }
   }
   int me=ped();if(!me){held=false;return;}
@@ -353,7 +352,8 @@ static void tick(uint32_t ms){
 }
 
 static bool layout(){
-  return touchButton(1,"ISI",.93f,.45f,.09f,.09f)&&touchButton(2,"MENU",.60f,.05f,.07f,.055f);
+  return touchButton(1,"ISI",.88f,.45f,.14f,.11f)&&touchButton(2,"MENU",.60f,.07f,.11f,.07f)
+    &&touchButton(3,"PILIH",.72f,.07f,.11f,.07f)&&touchButton(4,"UBAH",.84f,.07f,.11f,.07f);
 }
 D4_TOUCH(layout)
 #define ID(n) n,
